@@ -1,3 +1,36 @@
+# Nix-on-Droid with Sixel
+
+This fork of [Nix-on-Droid](https://github.com/nix-community/nix-on-droid-app/tree/e87b6091bffa7b6eafb1b59cc7824f5692441cd0)
+uses the terminal emulator and renderer from [Termux `e61a5be`](https://github.com/termux/termux-app/tree/e61a5bec9cb0a4b69476c35d08381a3ab94c6c4d).
+It supports Sixel and iTerm2 inline images. The [Nix-on-Droid 24.05 bootstrap](https://github.com/nix-community/nix-on-droid/tree/release-24.05)
+and the `com.termux.nix` package ID are unchanged.
+
+## Build and install
+
+On x86-64 Linux, run `nix build` from the checkout. The unsigned release APK in
+`result/apk/release/` supports ARM64 and x86-64 Android devices.
+Sign it with your own Android release key and keep that key for future updates.
+
+**Back up your files before switching from F-Droid.** Android rejects an update
+signed with a different key. Uninstalling the F-Droid app deletes the private
+home directory and Nix installation. Test on a separate device or emulator first.
+
+## Check Sixel output
+
+Run this in the app, outside any terminal multiplexer. Two adjacent red and green
+bars should appear.
+
+```sh
+printf '\033Pq#1;2;100;0;0!80~#2;2;0;100;0!80~-#1!80~#2!80~-#1!80~#2!80~\033\\\n'
+```
+
+With JDK 11 and the Android SDK installed, run
+`./gradlew :terminal-emulator:testDebugUnitTest` to check capability reporting,
+Sixel decoding and text output after an image.
+
+<details>
+<summary>Upstream Termux documentation</summary>
+
 # Termux application
 
 [![Build status](https://github.com/termux/termux-app/workflows/Build/badge.svg)](https://github.com/termux/termux-app/actions)
@@ -264,3 +297,5 @@ Commit messages **must** use the [Conventional Commits](https://www.conventional
 - You also need to recompile bootstrap zip for the new package name. Check [building bootstrap](https://github.com/termux/termux-packages/wiki/For-maintainers#build-bootstrap-archives), [here](https://github.com/termux/termux-app/issues/1983) and [here](https://github.com/termux/termux-app/issues/2081#issuecomment-865280111).
 - Currently, not all plugins use `TermuxConstants` from `termux-shared` library and have hardcoded `com.termux` values and will need to be manually patched.
 - If forking termux plugins, check [Forking and Local Development](https://github.com/termux/termux-app/wiki/Termux-Libraries#forking-and-local-development) for info on how to use termux libraries for plugins.
+
+</details>

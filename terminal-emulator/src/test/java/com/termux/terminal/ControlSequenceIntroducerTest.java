@@ -5,6 +5,12 @@ import java.util.List;
 /** "\033[" is the Control Sequence Introducer char sequence (CSI). */
 public class ControlSequenceIntroducerTest extends TerminalTestCase {
 
+	public void testPrimaryDeviceAttributesAdvertiseSixel() {
+		withTerminalSized(8, 3).enterString("\033[c");
+		String response = mOutput.getOutputAndClear();
+		assertTrue(response, response.contains(";4;"));
+	}
+
 	/** CSI Ps P Scroll down Ps lines (default = 1) (SD). */
 	public void testCsiT() {
 		withTerminalSized(4, 6).enterString("1\r\n2\r\n3\r\nhi\033[2Tyo\r\nA\r\nB").assertLinesAre("    ", "    ", "1   ", "2 yo", "A   ",
