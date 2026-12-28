@@ -72,6 +72,7 @@ public final class TerminalView extends View {
 
     float mScaleFactor = 1.f;
     final GestureAndScaleRecognizer mGestureRecognizer;
+    private TouchMouse mTouchMouse;
 
     /** Keep track of where mouse touch event started which we report as mouse scroll. */
     private int mMouseScrollStartX = -1, mMouseScrollStartY = -1;
@@ -142,6 +143,10 @@ public final class TerminalView extends View {
             @Override
             public boolean onUp(MotionEvent event) {
                 mScrollRemainder = 0.0f;
+                if (mTouchMouse != null) {
+                    scrolledWithFinger = false;
+                    return true;
+                }
                 if (mEmulator != null && mEmulator.isMouseTrackingActive() && !event.isFromSource(InputDevice.SOURCE_MOUSE) && !isSelectingText() && !scrolledWithFinger) {
                     // Quick event processing when mouse tracking is active - do not wait for check of double tapping
                     // for zooming.
@@ -168,12 +173,9 @@ public final class TerminalView extends View {
 
             @Override
             public boolean onScroll(MotionEvent e, float distanceX, float distanceY) {
-                if (mEmulator == null) return true;
+                if (mEmulator == null || mTouchMouse != null) return true;
                 if (mEmulator.isMouseTrackingActive() && e.isFromSource(InputDevice.SOURCE_MOUSE)) {
                     // If moving with mouse pointer while pressing button, report that instead of scroll.
-                    // This means that we never report moving with button press-events for touch input,
-                    // since we cannot just start sending these events without a starting press event,
-                    // which we do not do for touch input, only mouse in onTouchEvent().
                     sendMouseEventCode(e, TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED, true);
                 } else {
                     scrolledWithFinger = true;
@@ -188,6 +190,7 @@ public final class TerminalView extends View {
             @Override
             public boolean onScale(float focusX, float focusY, float scale) {
                 if (mEmulator == null || isSelectingText()) return true;
+                if (mTouchMouse != null && !mTouchMouse.isPinching()) return true;
                 mScaleFactor *= scale;
                 mScaleFactor = mClient.onScale(mScaleFactor);
                 return true;
@@ -195,7 +198,7 @@ public final class TerminalView extends View {
 
             @Override
             public boolean onFling(final MotionEvent e2, float velocityX, float velocityY) {
-                if (mEmulator == null) return true;
+                if (mEmulator == null || mTouchMouse != null) return true;
                 // Do not start scrolling until last fling has been taken care of:
                 if (!mScroller.isFinished()) return true;
 
@@ -249,6 +252,7 @@ public final class TerminalView extends View {
             @Override
             public void onLongPress(MotionEvent event) {
                 if (mGestureRecognizer.isInProgress()) return;
+                if (mTouchMouse != null) mTouchMouse.cancel();
                 if (mClient.onLongPress(event)) return;
                 if (!isSelectingText()) {
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -290,6 +294,7 @@ public final class TerminalView extends View {
     public boolean attachSession(TerminalSession session) {
         if (session == mTermSession) return false;
 
+        if (mTouchMouse != null) mTouchMouse.cancel();
         mTermSession = session;
         mEmulator = null;
         mCombiningAccent = 0;
@@ -601,17 +606,49 @@ public final class TerminalView extends View {
         return false;
     }
 
+    private void handleTouchMouse(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (!mEmulator.isMouseDragTrackingActive() || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_POINTER_UP || event.getPointerCount() > 2) {
+            // Ignore any remaining finger until the next ACTION_DOWN.
+            mTouchMouse.cancel();
+        } else if (event.getPointerCount() == 2) {
+            float dx = event.getX(0) - event.getX(1);
+            float dy = event.getY(0) - event.getY(1);
+            float centerY = (event.getY(0) + event.getY(1)) / 2;
+            float span = (float) Math.hypot(dx, dy);
+            if (action == MotionEvent.ACTION_POINTER_DOWN) mTouchMouse.secondFinger(centerY, span);
+            else if (action == MotionEvent.ACTION_MOVE) mTouchMouse.movePair(centerY, span);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            mTouchMouse.move(event.getX(), event.getY(), getColumnAndRow(event, false));
+        } else if (action == MotionEvent.ACTION_UP) {
+            mTouchMouse.up(event.getX(), event.getY(), getColumnAndRow(event, false));
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override
     @TargetApi(23)
     public boolean onTouchEvent(MotionEvent event) {
         if (mEmulator == null) return true;
-        final int action = event.getAction();
+        final int action = event.getActionMasked();
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (mTouchMouse != null) mTouchMouse.cancel();
+            mTouchMouse = null;
+            if (!isSelectingText() && mEmulator.isMouseDragTrackingActive()
+                    && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+                mScroller.abortAnimation();
+                mTouchMouse = new TouchMouse(mEmulator, ViewConfiguration.get(getContext()).getScaledTouchSlop(),
+                    event.getX(), event.getY(), getColumnAndRow(event, false));
+            }
+        }
 
         if (isSelectingText()) {
             updateFloatingToolbarVisibility(event);
-            mGestureRecognizer.onTouchEvent(event);
-            return true;
+            if (mTouchMouse != null) mTouchMouse.cancel();
+        } else if (mTouchMouse != null) {
+            handleTouchMouse(event);
         } else if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
             if (event.isButtonPressed(MotionEvent.BUTTON_SECONDARY)) {
                 if (action == MotionEvent.ACTION_DOWN) showContextMenu();
@@ -640,6 +677,7 @@ public final class TerminalView extends View {
         }
 
         mGestureRecognizer.onTouchEvent(event);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) mTouchMouse = null;
         return true;
     }
 
@@ -1461,6 +1499,8 @@ public final class TerminalView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        if (mTouchMouse != null) mTouchMouse.cancel();
+        mTouchMouse = null;
         super.onDetachedFromWindow();
 
         if (mTextSelectionCursorController != null) {

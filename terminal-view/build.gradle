@@ -26,6 +26,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+
+    testOptions {
+        // TerminalBuffer reads SystemClock when creating an emulator.
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {

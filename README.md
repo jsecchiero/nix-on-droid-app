@@ -15,6 +15,16 @@ Sign it with your own Android release key and keep that key for future updates.
 signed with a different key. Uninstalling the F-Droid app deletes the private
 home directory and Nix installation. Test on a separate device or emulator first.
 
+## Touch controls
+
+When an application requests mouse drags (DECSET 1002), tap to click or
+drag one finger to move with the left button held. Slide two fingers
+together vertically to scroll the wheel. Lift both fingers before starting
+another drag. Pinch to resize the font and long-press to select text.
+Normal terminal scrollback and click-only mouse mode keep their usual gestures.
+
+Run `./gradlew :terminal-view:testDebugUnitTest` to check the mouse reports.
+
 ## Check Sixel output
 
 Run this in the app, outside any terminal multiplexer. Two adjacent red and green
